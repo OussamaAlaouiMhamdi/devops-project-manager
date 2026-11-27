@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_name }}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .header-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.25rem; }
+    .stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem; }
+    .stat-num { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+    form.inline-form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 0.6rem; align-items: center; }
+    input, select, button { font: inherit; padding: 0.5rem 0.7rem; border-radius: 7px; border: 1px solid var(--border); }
+    button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; font-weight: 600; }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: transparent; color: var(--text); border-color: var(--border); }
+    button.danger { background: #b91c1c; border-color: #b91c1c; }
+    .project-card { border: 1px solid var(--border); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; background: var(--surface); }
+    .badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.8rem; background: #e8eef8; color: var(--accent); font-weight: 600; }
+    .task-list { list-style: none; padding: 0; margin: 0.75rem 0; }
+    .task-item { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid #eef2f7; }
+    .done-text { text-decoration: line-through; color: var(--muted); }
+    .task-form { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+    .task-form input { flex: 1; }
+    @media (max-width: 720px) {
+      form.inline-form { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card header-row">
+      <div>
+        <h1 style="margin: 0;">{{ app_name }}</h1>
+        <p class="muted" style="margin: 0.25rem 0 0;">DevOps Project &amp; Task Tracker — FastAPI + PostgreSQL + Docker</p>
+      </div>
+      <div>
+        <select id="statusFilter" onchange="applyFilter()">
+          <option value="" {% if not selected_status %}selected{% endif %}>All statuses</option>
+          <option value="planned" {% if selected_status == "planned" %}selected{% endif %}>Planned</option>
+          <option value="in_progress" {% if selected_status == "in_progress" %}selected{% endif %}>In Progress</option>
+          <option value="done" {% if selected_status == "done" %}selected{% endif %}>Done</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="muted">Projects Shown</div>
+        <div class="stat-num">{{ projects|length }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="muted">Total Tasks</div>
+        <div class="stat-num">{{ total_tasks }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="muted">Completed Tasks</div>
+        <div class="stat-num">{{ completed_tasks }}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top: 0;">New Project</h2>
+      <form id="createProjectForm" class="inline-form">
+        <input id="projName" type="text" placeholder="Project name *" required maxlength="120" />
+        <input id="projDesc" type="text" placeholder="Short description (optional)" maxlength="2000" />
+        <select id="projStatus">
+          <option value="planned">planned</option>
+          <option value="in_progress">in_progress</option>
+          <option value="done">done</option>
+        </select>
+        <button type="submit">Add Project</button>
+      </form>
+    </div>
+
+    {% if projects %}
+      {% for p in projects %}
+        <div class="project-card">
+          <div class="header-row">
+            <div>
+              <strong>#{{ p.id }} — {{ p.name }}</strong>
+              <span class="badge">{{ p.status }}</span>
+              {% if p.description %}
+                <p class="muted" style="margin: 0.3rem 0 0;">{{ p.description }}</p>
+              {% endif %}
+            </div>
+            <div style="display: flex; gap: 0.4rem;">
+              <select onchange="changeProjectStatus({{ p.id }}, this.value)">
+                <option value="planned" {% if p.status == "planned" %}selected{% endif %}>planned</option>
+                <option value="in_progress" {% if p.status == "in_progress" %}selected{% endif %}>in_progress</option>
+                <option value="done" {% if p.status == "done" %}selected{% endif %}>done</option>
+              </select>
+              <button class="danger" onclick="deleteProject({{ p.id }})">Delete</button>
+            </div>
+          </div>
+
+          <ul class="task-list">
+            {% for t in p.tasks %}
+              <li class="task-item">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                  <input type="checkbox" {% if t.is_completed %}checked{% endif %} onchange="toggleTask({{ t.id }}, this.checked)" />
+                  <span class="{% if t.is_completed %}done-text{% endif %}">{{ t.title }}</span>
+                </label>
+                <button class="secondary" onclick="deleteTask({{ t.id }})">Remove</button>
+              </li>
+            {% else %}
+              <li class="muted" style="padding: 0.3rem 0;">No tasks yet.</li>
+            {% endfor %}
+          </ul>
+
+          <form class="task-form" onsubmit="addTask(event, {{ p.id }})">
+            <input type="text" id="task-input-{{ p.id }}" placeholder="Add a task..." required maxlength="150" />
+            <button type="submit">Add Task</button>
+          </form>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="card">
+        <p class="muted" style="margin: 0;">No projects match the current filter. Create one above to get started.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <script>
+    function applyFilter() {
+      const val = document.getElementById("statusFilter").value;
+      window.location.href = val ? `/?status=${encodeURIComponent(val)}` : "/";
+    }
+
+    document.getElementById("createProjectForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("projName").value.trim();
+      const description = document.getElementById("projDesc").value.trim() || null;
+      const status = document.getElementById("projStatus").value;
+      if (!name) return;
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description, status }),
+      });
+      if (res.ok) window.location.reload();
+    });
+
+    async function changeProjectStatus(projectId, newStatus) {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) window.location.reload();
+    }
+
+    async function deleteProject(projectId) {
+      const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
+      if (res.ok) window.location.reload();
+    }
+
+    async function addTask(event, projectId) {
+      event.preventDefault();
+      const input = document.getElementById(`task-input-${projectId}`);
+      const title = input.value.trim();
+      if (!title) return;
+      const res = await fetch(`/api/projects/${projectId}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (res.ok) window.location.reload();
+    }
+
+    async function toggleTask(taskId, isCompleted) {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_completed: isCompleted }),
+      });
+      if (res.ok) window.location.reload();
+    }
+
+    async function deleteTask(taskId) {
+      const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+      if (res.ok) window.location.reload();
+    }
+  </script>
+</body>
+</html>
